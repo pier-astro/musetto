@@ -1,0 +1,19 @@
+.local/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+/build/
+/dist/
+.DS_Store
+
+# Scientific data, models and credentials belong outside the shared repository.
+logo/
+/data/
+/models/
+/ai/
+.env
+.env.*
+!.env.example

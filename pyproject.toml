@@ -1,0 +1,18 @@
+[project]
+name = "musetto"
+version = "0.1.0"
+description = "A lightweight scientific MUSE reduction and quality assessment assistant."
+requires-python = ">=3.11"
+dependencies = [
+    "astropy>=6",
+    "astroquery>=0.4.9",
+    "pandas>=2.2",
+    "requests>=2.31",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+notebook = ["ipykernel>=6"]
