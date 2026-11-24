@@ -11,6 +11,12 @@ the current files and changes. Never restore an earlier state over user edits.
   principles in `MANIFEST.md` and report the missing skill.
 - Reserve `.agents/skills/` for future project-specific skills.
 - Write project artifacts in English; converse in the user's preferred language.
+- Start module and function documentation with what the code does and what it
+  helps the reader do. Explain limits after establishing that context.
+- Use NumPy-style docstrings for public functions. Describe each input, its
+  units and default where relevant, the output, and the main errors when useful.
+  Group closely related parameters. Use short comments to introduce dense
+  validation or processing blocks and explain their purpose.
 - Discuss significant changes in chat and agree on the approach before
   implementing them. Documentation complements that conversation.
 - Prefer a small working prototype, established ESO tools, and explicit physics.

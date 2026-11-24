@@ -1,7 +1,8 @@
-"""Read-only MUSE archive discovery and observation summaries.
+"""Find and summarize MUSE exposures to help select observations for reduction.
 
-Only metadata are queried. No login, FITS download, reduction, or model call is
-performed. Archive columns are retained alongside the normalized working fields.
+Search results include the archive IDs of the corresponding raw FITS files,
+along with pointing coordinates, instrument modes and exposure times. The module
+works with archive records; raw FITS files are acquired in a later step.
 """
 
 from datetime import datetime, timezone
@@ -60,21 +61,49 @@ _RECAP_COLUMNS = [
 
 def query(name=None, *, ra=None, dec=None, radius=5 * u.arcmin,
           timeout=30, row_limit=10000):
-    """Find raw MUSE SCIENCE metadata by name or ICRS coordinates.
+    """Find MUSE exposures around a target before selecting files for reduction.
 
-    Give either ``name`` or both ``ra`` and ``dec`` in decimal degrees. ``radius``
-    must be an angular Astropy Quantity, for example ``2 * u.arcmin``. The
-    default is 5 arcmin. Names are resolved by Astropy's Sesame service.
+    Parameters
+    ----------
+    name : str, optional
+        Target name resolved by Astropy's Sesame service. Supply a name or
+        a coordinate pair.
+    ra, dec : float, optional
+        Right ascension and declination in ICRS decimal degrees. Both are
+        required for a coordinate search. The ESO request uses FK5 (equinox J2000).
+    radius : astropy.units.Quantity, optional
+        Maximum angular separation between the search centre and an exposure
+        pointing centre. The default is 5 arcmin. The supported range is
+        greater than zero and at most 1 degree.
+    timeout : float, optional
+        Timeout in seconds per network request, including name resolution.
+        The default is 30.
+    row_limit : int, optional
+        Maximum number of rows requested from ESO before applying the exact
+        cone filter. The default is 10000.
 
-    Return a DataFrame with original ESO columns and normalized fields from
-    ``dataset_id`` through ``separation_arcsec``. Times are UTC; exposure_s is
-    nominal archive EXPTIME in seconds. Missing metadata remain missing.
-    Query centre, radius, timestamp and limits are recorded in ``frame.attrs``.
+    Returns
+    -------
+    pandas.DataFrame
+        Archive records in the SCIENCE category, including OBJECT and SKY where
+        found. Each row identifies a raw FITS file by ``dataset_id`` and includes
+        the original ESO columns and normalized fields. Times are in UTC and
+        ``exposure_s`` is the nominal exposure time in seconds. Search details
+        are stored in ``attrs``. A search with no matches returns an empty frame.
 
-    The result is a pointing-centre cone search, not a field-footprint search or
-    a complete calibration/sky association. Unrelated nearby targets may appear.
-    Reaching the row limit raises an error rather than returning a partial recap.
+    Raises
+    ------
+    ValueError
+        Invalid or unsupported search arguments, or an unresolved target name.
+    RuntimeError
+        ESO request failure, incomplete response, or row limit reached.
+
+    Notes
+    -----
+    The cone selects pointing centres. It can include neighbouring targets and
+    omit associated SKY exposures outside the search radius.
     """
+    # Validate the target, search radius and request limits before querying ESO.
     if (name is not None) == (ra is not None or dec is not None):
         raise ValueError("Give a target name OR both ra and dec in ICRS degrees.")
     if not isinstance(radius, u.Quantity) or not radius.isscalar or not radius.unit.is_equivalent(u.deg):
@@ -148,6 +177,7 @@ def query(name=None, *, ra=None, dec=None, radius=5 * u.arcmin,
         result = pd.DataFrame(columns=_FILE_COLUMNS)
         result.attrs = metadata
         return result
+    # Keep the original ESO columns alongside normalized fields for selection.
     required = ["DP.ID", "Program ID", "INS MODE", "DPR CATG", "DPR TYPE", "EXPTIME [s]", "RA", "DEC"]
     missing = set(required) - set(table.colnames)
     if missing:
@@ -204,17 +234,34 @@ def _duration(seconds):
 
 
 def recap(files):
-    """Group query metadata by archive target, programme and full instrument mode.
+    """Summarize the observations available for each target, programme and mode.
 
-    Deduplicate by dataset_id, rejecting conflicting copies. Count OB IDs and
-    distinct (OB ID, OBS START) executions separately. Missing IDs/start times
-    make the respective count unknown. Dates describe OBJECT exposures only.
+    Parameters
+    ----------
+    files : pandas.DataFrame
+        SCIENCE records returned by ``query`` or a subset of them. Records
+        include file IDs, exposure types and durations, dates and OB information.
 
-    object_exposure_s is numeric nominal exposure in seconds; object_time is its
-    single readable representation. If any OBJECT duration is missing, the total
-    is unknown rather than a misleading partial sum. SKY has an exposure
-    distribution but deliberately no redundant total. See issues for missing
-    metadata and unclassified files. Groups do not imply approval to combine.
+    Returns
+    -------
+    pandas.DataFrame
+        One row per archive target, programme and full instrument mode.
+        The row includes OBJECT dates, distinct OB and execution counts, and
+        OBJECT and SKY exposure distributions. The nominal OBJECT total is
+        provided in seconds as ``object_exposure_s`` and in readable form as
+        ``object_time``. Missing inputs leave affected totals or counts unknown
+        and are reported in ``issues``.
+
+    Raises
+    ------
+    ValueError
+        Required fields are missing, records are invalid, or records with the
+        same dataset ID conflict.
+
+    Notes
+    -----
+    Identical file records count once. An execution is identified by the OB ID
+    and its start time. The groups help select observations for later inspection.
     """
     required = [*_GROUPS, "dataset_id", "category", "type", "exposure_s",
                 "date_obs", "ob_id", "obs_start"]
@@ -225,6 +272,7 @@ def recap(files):
         result = pd.DataFrame(columns=_RECAP_COLUMNS)
         result.attrs = files.attrs.copy()
         return result
+    # Resolve duplicate file IDs before counting exposures or summing their times.
     rows = files[required].copy()
     if rows["dataset_id"].isna().any() or rows["dataset_id"].astype(str).str.strip().eq("").any():
         raise ValueError("Missing dataset_id: cannot deduplicate exposures safely.")
@@ -240,6 +288,7 @@ def recap(files):
     rows = rows.drop_duplicates("dataset_id")
     if not rows["category"].eq("SCIENCE").fillna(False).all():
         raise ValueError("recap expects SCIENCE category rows, including OBJECT and SKY types.")
+    # Count all exposure types, but use OBJECT alone for the time on target.
     records = []
     for keys, group in rows.groupby(_GROUPS, dropna=False, sort=True):
         objects = group.loc[group["type"].eq("OBJECT").fillna(False)]

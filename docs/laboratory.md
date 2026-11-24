@@ -34,6 +34,11 @@ duplicated here. Future project-specific skills belong in `.agents/skills/`;
 that directory will be created when needed. A public README is deferred until
 there is a useful workflow to introduce.
 
+Heavy ESO processing can use a separate Linux machine. See
+[remote reduction](remote-reduction.md) for the verified first deployment,
+environment separation and scheduler constraints. Local archive discovery and
+optional Qwen inference remain independent of that processing installation.
+
 ## Local setup
 
 The volume was verified as APFS on 2026-11-23 using the mounted filesystem
@@ -65,6 +70,37 @@ in Git; `.venv/` contains the installed environment and is excluded from Git.
 The environment file sets paths only for the current shell and its children.
 It does not change shell startup files or running applications. The uv cache
 setting follows the official [uv cache documentation](https://docs.astral.sh/uv/concepts/cache/).
+
+## Local ESO pipeline
+
+On Apple Silicon, the local MUSE installation uses the official `eso/pipelines`
+Homebrew tap under `/opt/homebrew`. The initial aligned versions are MUSE 2.11.6
+(package 2.11.6-1), EsoRex 3.13.11 and CPL 7.4, matching the remote pipeline and
+execution-tool versions. Native dependency versions can differ between macOS
+and Linux; record them when comparing results rather than assuming bitwise
+identical processing.
+
+```sh
+/opt/homebrew/bin/esorex --version
+/opt/homebrew/bin/esorex --recipes
+/opt/homebrew/bin/esorex --help muse_scibasic
+```
+
+MUSE recipe plugins and static calibrations are available through
+`/opt/homebrew/lib/esopipes-plugins/muse-2.11.6` and
+`/opt/homebrew/share/esopipes/datastatic/muse-2.11.6`. This native installation is
+independent of Musetto's Python venv. Installing MUSE does not install EDPS or
+EsoReflex; remote processing currently supplies EDPS.
+
+The previous ESO-only MacPorts installation was fully removed after validation,
+including its unused dependencies, build account, cache, startup registrations
+and shell-path references. Verification records are kept in private local context.
+
+ESO discontinued its MacPorts repository in September 2026. Follow the
+[official Homebrew installation guide](https://www.eso.org/sci/software/pipe_aem_brew.html)
+for future updates. Verify the target MUSE version before upgrading if it must
+remain aligned with the reduction server. Avoid an unrelated global package
+upgrade as part of a pipeline change.
 
 ## Optional local inference
 

@@ -1,0 +1,26 @@
+# Run on a worker with access to the shared dataset and job directories.
+# Pass jobdir, eso_env, inventory_path and dataset_root as submit-time macros.
+universe = vanilla
+executable = $(jobdir)/download.sh
+initialdir = $(jobdir)
+arguments = "'$(eso_env)' '$(inventory_path)' '$(dataset_root)' --execute"
+
+# Record the inputs needed to locate the receipt from a job ID.
++MusettoInventory = "$(inventory_path)"
++MusettoDataset = "$(dataset_root)"
+
+output = download.$(Cluster).$(Process).out
+error = download.$(Cluster).$(Process).err
+log = download.$(Cluster).log
+
+request_cpus = 1
+request_memory = 2GB
+request_disk = 20GB
+requirements = (OpSysAndVer == "Ubuntu24") && (Arch == "X86_64")
+
+# The worker reads the supplied environment and paths from shared storage.
+should_transfer_files = NO
+getenv = false
+environment = "PATH=/usr/local/bin:/usr/bin:/bin"
+periodic_remove = (JobStatus == 2) && ((time() - JobCurrentStartDate) > 7200)
+queue 1

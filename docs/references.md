@@ -6,6 +6,9 @@ notes. A tutorial illustrates a workflow; it does not override current manuals.
 
 ## MUSE reduction and quality assessment
 
+- [Weilbacher et al. 2020, MUSE pipeline algorithms](https://arxiv.org/abs/2006.08638):
+  especially sections 3.9.1–3.9.3 for atmospheric-line groups, offset-sky models
+  and subtraction. Check algorithm details against the installed pipeline version.
 - [MUSE pipeline documentation and release notes](https://www.eso.org/sci/software/pipelines/muse/):
   entry point for releases, known issues and installation requirements.
 - [MUSE Pipeline User Manual distributed with 2.11.6](https://ftp.eso.org/pub/dfs/pipelines/muse/muse-pipeline-manual-2.11.6.pdf):
@@ -31,6 +34,26 @@ notes. A tutorial illustrates a workflow; it does not override current manuals.
   an existing project-independent client for name-based queries and header access.
 - [ESO Phase 3 data streams](https://www.eso.org/sci/observing/phase3/data_streams.html):
   verify each collection's coverage before expecting a pre-reduced counterpart.
+
+## Headless and remote reduction
+
+- [ESO Homebrew installation](https://www.eso.org/sci/software/pipe_aem_brew.html):
+  current macOS pipeline packages and the official ESO tap.
+- [ESO MacPorts retirement and migration](https://www.eso.org/sci/software/pipelines/installation/macports.html):
+  discontinued repository, migration order and removal of legacy ESO packages.
+- [ESO source installations without EsoReflex](https://www.eso.org/sci/software/pipe_aem_source.html):
+  isolated installation prefixes and pipeline-kit installation.
+- [ESO source-build prerequisites](https://www.eso.org/sci/software/pipelines/installation/software_prerequisites.html):
+  distinguish base development tools from dependencies supplied by a source kit.
+- [EDPS documentation](https://www.eso.org/sci/software/edps.html):
+  command-line operation, dedicated Python environments and supported pipeline
+  installation methods. Check current compatibility before mixing EDPS with
+  containerized pipeline installations.
+- [HTCondor 23 job submission](https://htcondor.readthedocs.io/en/23.0/users-manual/submitting-a-job.html):
+  explicit resources, environment, input/output paths and execution requirements.
+- [ESO pipeline containers](https://www.eso.org/sci/software/apptainer.html):
+  an alternative for isolated EsoRex execution; runtime availability alone does
+  not establish permission to build or execute images at a particular site.
 
 Raw category (`DPR.CATG`) and exposure type (`DPR.TYPE`) are distinct:
 both OBJECT and SKY exposures can have category SCIENCE. Preserve both fields.

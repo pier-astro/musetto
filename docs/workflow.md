@@ -1,0 +1,136 @@
+# First workflow proposal
+
+The NGC 4748 NFM run demonstrates one working route from archival observations
+to a combined OB cube. Use that run to replay and test the workflow during
+refactoring. The ESO archive cube is an independent comparison product. The
+first test covers one OB and does not establish performance across MUSE modes.
+
+The completed run invoked ESO recipes through EsoRex on HTCondor. EDPS is a
+candidate backend for the standard reduction block and already handles data
+organisation and recipe dependencies in ESO workflows. Evaluate whether it
+can use the available inputs and produce the required checkpoints on this
+cluster before adopting it. Keep the science graph at the block level.
+See [ESO EDPS](https://www.eso.org/sci/software/edps.html).
+
+| Block | Input | Output | Evidence needed to continue |
+| --- | --- | --- | --- |
+| Search archive | Target name or coordinates and search radius | Candidate observations and a grouped recap | Review pointings, programme, mode, OB and OBJECT exposure times before choosing an observation set. |
+| Select observations | Candidate observations, or a local inventory supplied by the user | Selected OBJECT IDs and their programme, mode and OB | The user chooses what to reduce. Record the selection explicitly. |
+| Prepare dataset | Selected observations and storage location | Verified exposure and calibration manifest | Resolve associated SKY and calibrations, check compatibility, reuse verified files and report missing inputs. Show the transfer plan before a new download. |
+| Reduce exposures | Verified manifest and explicit recipe settings | Reduced OBJECT pixel tables, inspection images and diagnostics | Run `muse_scibasic` and `muse_scipost`. Use the dedicated SKY calibration when applicable, built with `muse_create_sky`. Check product integrity and coverage. |
+| Align exposures | Inspection images and WCS | Offset table and alignment evidence | Measure relative offsets. Compare independent anchors or masks where useful, using the common footprint. Escalate if plausible solutions disagree enough to affect the intended measurement. A single exposure skips this block and combination. |
+| Combine exposures | Validated pixel tables and offset table | Combined cube and propagated variance | Run `muse_exp_combine`; verify provenance, spectral/spatial WCS and footprints. |
+| Review product | Scientific cube, variance, logs and optional reference | Short report with metrics, figures and open issues | Inspect global background, local spectral excursions in relevant windows, and coherent spatial structure separately. Compare on common coverage if a reference is available. |
+
+The alignment block should consume evidence from the references available in
+each field. NGC 4748 tests centroid and extended-emission registration. In a
+field with several suitable compact sources, matched positions and their
+residuals can constrain translation and help assess rotation. A field with
+diffuse structure can instead use registration over a common valid footprint.
+Mode informs the expected sampling and coverage. The observed field determines
+which references are usable. A lone compact source constrains translation
+around its position and leaves rotation unconstrained independently.
+
+Keep the common result small: exposure and reference IDs, transform and
+coordinate convention, method, supporting measurements and their limitations,
+and a reasoned outcome. Method-specific diagnostics can accompany the result.
+The first test uses the observed NGC 4748 measurements. A second field with
+multiple usable sources can test whether this contract works with a different
+method before broader generalization.
+
+For the first graph, each block has a plain Python entry point with explicit
+inputs and outputs. Keep existing ESO commands and numerical checks callable
+from Python. LangGraph carries the run ID, artifact paths, job IDs and
+decisions. FITS arrays stay in the artifacts. A run can resume by looking up
+the saved job or completed product instead of submitting it twice.
+
+For routine cases use the configured ESO baseline. Missing or conflicting
+inputs stop before execution. Technical failures carry the original error.
+Scientifically ambiguous alignment or a residual that threatens an intended
+measurement can pause for review. The reviewer sees the plots and metrics
+that triggered the pause. Qwen can help interpret unexpected results later.
+MCP can expose stable operations once their inputs and outputs have settled.
+See the [LangGraph interrupt documentation](https://docs.langchain.com/oss/python/langgraph/interrupts).
+
+## First implementation slice
+
+Start at the archive entry point. Review the existing `query` and `recap`
+functions and the archive notebook with the NGC 4748 case. The first result
+for the user is a readable list of candidate observations and an explicit
+selection, such as NFM-AO-N OB 4246996. The query is read-only.
+
+Next turn the selection into a dataset plan. Use the acquisition artifacts for
+OB 4246996 to trace each selected OBJECT through its SKY and calibration
+associations, then identify verified local inputs, missing files and unresolved
+associations. The exploratory inventory and downloader already exist. The
+general selection-to-plan step remains to be designed. The user can inspect the
+plan before downloading or submitting a reduction. For each block, show its
+input, resulting artifact, current status, and the evidence or decision needed
+to advance. Resume from a saved selection or verified manifest when available.
+
+After these entry blocks, connect the reduction, alignment, combination and
+product checks in that order. Use the saved NGC 4748 artifacts to replay the
+routine route with zero model calls. An injected disagreement between alignment
+estimates is a later test of the exception route. Ask for one concise
+interpretation and one discriminating check, with the measured offsets and
+the corresponding plots. Record usefulness, manual interventions, model calls
+and tokens. Use a simulated job lookup to test resume behavior.
+
+[`scripts/recipe.py`](../scripts/recipe.py) prepares one EsoRex command from a
+recipe name, a reviewed input list, and explicit parameters. The input plan
+has an `inputs` list of `path` and `category` pairs and a `parameters` mapping.
+It can also specify `esorex` and a recipe `configuration` file. Run it on the
+machine that can see the inputs.
+
+```sh
+python scripts/recipe.py muse_create_sky sky-plan.json runs/sky-preview
+```
+
+The preview writes `input.sof` and `result.json` without invoking EsoRex.
+To execute, pass `--execute` and a fresh run directory. The result records
+the exit code, logs and product paths reported by EsoRex. For HTCondor, the
+worker runs the same command with `--execute` and access to the reviewed
+input paths. The stage still owns calibration selection, recipe settings
+and scientific acceptance.
+
+For preprocessing with staged masters, [`scripts/scibasic.py`](../scripts/scibasic.py)
+prepares one OBJECT or SKY plan. It checks the raw exposure, associated
+calibrations and overscan settings. When the input plan contains an EDPS
+`job_id`, the runner records it in `result.json` with the status and products.
+
+For the dedicated SKY route, [`scripts/sky.py`](../scripts/sky.py) reads that
+receipt directly. It follows the recorded dependency and requires a
+successful preprocessing task, all 24 SKY pixel tables, and four associated
+calibrations.
+
+```sh
+python scripts/scibasic.py organization.json "$preprocess_job_id" > scibasic-plan.json
+python scripts/recipe.py muse_scibasic scibasic-plan.json runs/scibasic --execute
+python scripts/sky.py organization.json "$sky_job_id" runs/scibasic/result.json > sky-plan.json
+python scripts/recipe.py muse_create_sky sky-plan.json runs/sky --execute
+```
+
+These commands can run on the same HTCondor worker. The input plan carries
+EDPS provenance, while the runner result records execution and output paths.
+
+For an individual NFM-AO-N OBJECT with dedicated SKY,
+[`scripts/scipost.py`](../scripts/scipost.py) reads the OBJECT preprocessing
+and SKY model receipts. It checks that both jobs are the ones selected by
+EDPS, then keeps the six associated calibrations, the 24 OBJECT pixel tables,
+and the SKY continuum and fitted line table. The plan retains the reviewed
+NFM sampling and saves the SKY diagnostics for QA.
+
+```sh
+python scripts/scipost.py organization.json "$object_job_id" \
+    runs/object-basic/result.json runs/sky/result.json > scipost-plan.json
+python scripts/recipe.py muse_scipost scipost-plan.json runs/object-preview
+```
+
+Also exercise a missing calibration as a deterministic stop. Check production
+resume using the recorded HTCondor job ID before relying on it. Exercise
+another case before claiming broad coverage, including a field without
+dedicated SKY and a WFM field with multiple alignment sources.
+
+The background methods remain documented choices. The archive comparison
+uses different pipeline versions and parameter choices. It neither requires
+replicating the archive configuration nor identifies a universal sky method.
