@@ -15,4 +15,4 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
-notebook = ["ipykernel>=6"]
+notebook = ["ipykernel>=6", "langgraph==1.2.24"]

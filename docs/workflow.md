@@ -1,5 +1,34 @@
 # First workflow proposal
 
+## Reopen and review a verified reduction
+
+Use [the QA replay notebook](../notebooks/02_qa_replay.ipynb) with the `notebook`
+dependency group. It opens the completed NGC 4748 native EDPS handoff and
+demonstrates the routine and human-review paths using the saved products under
+`.local/`. Reopening begins with the exact reviewed manifest and selected
+OBJECT IDs. `musetto.runs.reopen` checks a matching handoff against HTCondor
+history and returns the retained cube path. Missing or ambiguous handoffs and
+failed scheduler jobs stop before QA.
+
+The public `run(plan=plan, execution=cluster)` call can also attach to a
+registered HTCondor job and return its current state. Call it again to refresh
+the same job. If the scheduler has finished successfully and the registration
+still awaits the product handoff, the API reports `awaiting_handoff`.
+For a new job, prepare a dedicated directory on the cluster containing the
+approved `manifest.json` and executable `worker.sh`, give its path as
+`job_dir`, and set `SSH.scheduler` to the requested `HTCondor` resources. A
+reservation in that directory protects the job ID across repeated calls.
+The worker can publish its completed product paths through `handoff.json`.
+
+Run `scripts/cube_qa.py` on the machine that can see the retained FITS cube and
+its white-light image. Provide the aperture centre in degrees, radial bounds in
+arcseconds and the science window in the cube's air-wavelength frame. It writes
+one QA JSON record and one full-spectrum overview. The lower panel measures
+deviations from a local median. The diagnostic can include source features and
+atmospheric structure. Science acceptance depends on the declared measurement.
+
+## Workflow blocks
+
 The NGC 4748 NFM run demonstrates one working route from archival observations
 to a combined OB cube. Use that run to replay and test the workflow during
 refactoring. The ESO archive cube is an independent comparison product. The
