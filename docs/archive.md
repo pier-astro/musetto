@@ -23,7 +23,7 @@ uv sync --locked --group notebook --python-preference only-system --no-python-do
 source .venv/bin/activate
 ```
 
-Open `notebooks/01_archive.ipynb` in your notebook editor and choose the project's
+Open either observer notebook for the archive search and choose the project's
 `.venv/bin/python` interpreter. The notebook group supplies the kernel; no global
 kernel registration or Jupyter server installation is needed for an editor with
 notebook support. `uv sync --locked` without the notebook group installs only

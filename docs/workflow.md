@@ -2,7 +2,7 @@
 
 ## Reopen and review a verified reduction
 
-Use [the QA replay notebook](../notebooks/02_qa_replay.ipynb) with the `notebook`
+Use [the QA replay notebook](../notebooks/examples/qa_replay.ipynb) with the `notebook`
 dependency group. It opens the completed NGC 4748 native EDPS handoff and
 demonstrates the routine and human-review paths using the saved products under
 `.local/`. Reopening begins with the exact reviewed manifest and selected
@@ -178,8 +178,7 @@ with a stand-in worker. Local ESO recipe execution remains unverified.
 
 ## Observer notebook for SSH and HTCondor
 
-[The generic observer notebook](../notebooks/03_reduce.ipynb) uses four calls.
-The [IRAS notebook](../notebooks/observer_notebook_iras13224.ipynb) shows the configured WFM example.
+[The generic observer notebook](../notebooks/observer_notebook_ssh.ipynb) uses four calls.
 `search(target=...)` groups live ESO records by observation block.
 `prepare(observations=..., ob_id=...)` displays the staged selection and
 destination. `run(plan=...)` reuses, attaches or submits and returns a run ID.
@@ -203,7 +202,7 @@ accepts the run ID and one displayed choice. For alignment review,
 while `leave_combination_pending` keeps the question open and actionable later.
 Immutable local JSON records allow LangGraph to reconstruct a pending question
 and replay an accepted decision. For a saved comparison of two sky treatments,
-see the [scientific QA exercise](../notebooks/02_qa_replay.ipynb).
+see the [scientific QA exercise](../notebooks/examples/qa_replay.ipynb).
 
 ### Configure a staged OB once
 
