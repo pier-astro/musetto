@@ -46,7 +46,7 @@ Musetto shows what went wrong, which products are available, and what the
 options are. Evidence and decisions are saved so you can close the notebook
 and come back later.
 
-![Musetto reduction and scientific review workflow](docs/images/reduction-workflow.svg)
+![Musetto reduction and scientific review workflow](docs/reduction-workflow.svg)
 
 ## Using Musetto with an AI agent
 
@@ -55,7 +55,7 @@ about Musetto is that the agent does not need to work out the same routine
 steps every time. It can use the existing workflow and focus on unexpected
 failures or scientific diagnostics that need interpretation.
 
-![Continuous LLM orchestration versus selective reasoning with Musetto](docs/images/selective-ai-reasoning.svg)
+![Continuous LLM orchestration versus selective reasoning with Musetto](docs/selective-ai-reasoning.svg)
 
 This should help reduce repeated reasoning and token consumption, although
 I have not benchmarked the savings. Musetto itself does not require or
