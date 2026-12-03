@@ -174,3 +174,39 @@ class ReopenTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "reserved for a different or unconfirmed manifest"):
                 run(plan=plan, execution=cluster)
         self.assertEqual((bundle / "submit-count").read_text().splitlines(), ["submit"])
+
+    def test_staged_handoff_attaches_to_pending_alignment_review_and_validates_paths(self):
+        previous = self.combined_plan(status="submitted")
+        plan = prepare_reduction(manifest=previous.manifest,
+                                 ob_id=123,
+                                 product="combined_cube",
+                                 job_dir="/cluster/work/flagged")
+        cluster = SSH(host="worker", work_dir="/cluster/work",
+                      scheduler=HTCondor(cpus=1, memory="128MB", disk="16MB"))
+        valid_review = json.dumps({
+            "status": "needs_review",
+            "condor_job_id": "44.0",
+            "target": "object_combination",
+            "object_exposure_ids": ["a", "b"],
+            "cube_paths": ["/cluster/work/flagged/retained/a.fits",
+                           "/cluster/work/flagged/retained/b.fits"],
+            "offset_table": "/cluster/work/flagged/alignment/OFFSET_LIST.fits",
+        })
+        escaping_review = json.dumps({
+            "status": "needs_review",
+            "condor_job_id": "44.0",
+            "target": "object_combination",
+            "object_exposure_ids": ["a", "b"],
+            "cube_paths": ["/cluster/work/other/a.fits"],
+        })
+        scheduler = {"state": "succeeded", "exit_code": 0}
+        with patch("musetto.runs._ssh", side_effect=[
+            "attached 44.0 - 44.0", valid_review,
+            "attached 44.0 - 44.0", escaping_review,
+        ]), patch("musetto.runs.status", return_value=scheduler):
+            pending = run(plan=plan, execution=cluster)
+            self.assertEqual((pending.action, pending.status, pending.job_id),
+                             ("attached", "needs_review", "44.0"))
+            self.assertIsNone(pending.cube_path)
+            with self.assertRaisesRegex(ValueError, "outside the approved job directory"):
+                run(plan=plan, execution=cluster)

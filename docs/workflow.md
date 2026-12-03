@@ -163,3 +163,95 @@ dedicated SKY and a WFM field with multiple alignment sources.
 The background methods remain documented choices. The archive comparison
 uses different pipeline versions and parameter choices. It neither requires
 replicating the archive configuration nor identifies a universal sky method.
+
+## Observer notebook for local execution
+
+[The local observer notebook](../notebooks/observer_notebook_local.ipynb)
+runs the same EDPS worker synchronously. Supply a local staged inventory,
+a reviewed native request with absolute local FITS paths, an ESO environment
+script, and a work directory. Start with the organization preview.
+Each invocation creates a separate local directory for the logs and products.
+Scratch lives on the same filesystem and is removed when the worker exits.
+The current preflight requires 185 GiB free for NFM or 235 GiB for WFM with
+per-exposure retention on that filesystem. Launch and handoff were checked
+with a stand-in worker. Local ESO recipe execution remains unverified.
+
+## Observer notebook for SSH and HTCondor
+
+[The generic observer notebook](../notebooks/03_reduce.ipynb) uses four calls.
+The [IRAS notebook](../notebooks/observer_notebook_iras13224.ipynb) shows the configured WFM example.
+`search(target=...)` groups live ESO records by observation block.
+`prepare(observations=..., ob_id=...)` displays the staged selection and
+destination. `run(plan=...)` reuses, attaches or submits and returns a run ID.
+For an independent reduction, use `run(plan=plan, reopen=False)` once.
+Repeating that call on the same plan follows its existing job.
+
+After closing the notebook, import `status` from `musetto.workflow` and call
+`status(run_id="...")` with the printed ID. The cluster owns the job and the
+FITS products, and `status` is strictly read-only with respect to cluster
+execution. On routine completion it reports which product and measurement
+passed and displays the QA figure. On execution failure it reports the known
+failing step, last confirmed successful step when available, actual error text
+and available log paths, distinguishing recipe failures from diagnostic
+inspection failures while leaving unavailable causes unknown.
+
+Flagged alignment or spectral QA presents one structured question with the
+relevant exposures, usable retained products, specific failed check, supporting
+diagnostics and allowed choices with consequences. `musetto.review.decide`
+accepts the run ID and one displayed choice. For alignment review,
+`accept_individual_cubes` persists individual-cube acceptance across restarts,
+while `leave_combination_pending` keeps the question open and actionable later.
+Immutable local JSON records allow LangGraph to reconstruct a pending question
+and replay an accepted decision. For a saved comparison of two sky treatments,
+see the [scientific QA exercise](../notebooks/02_qa_replay.ipynb).
+
+### Configure a staged OB once
+
+The notebook reads `.local/workflow/<ob_id>.json`. Set `MUSETTO_WORKFLOW_DIR`
+to use a different local directory. Keep this directory to reopen runs after
+a kernel restart. The checked-out repository supplies the worker scripts.
+
+| Profile field | Contents |
+| --- | --- |
+| `manifest`, `request` | Absolute local paths to the reviewed staged inventory and the native EDPS request for those same FITS inputs |
+| `receipt`, `receipt_request_sha256` | Optional completed handoff path and SHA-256 of its reviewed native request |
+| `dataset_root` | Absolute cluster directory containing the staged FITS inputs |
+| `center_deg` | Two-element ICRS RA and Dec in degrees for the QA extraction |
+| `cluster` | SSH host, existing absolute work_dir, ESO environment script, and scheduler settings (cpus, memory, disk, optional requirements) |
+
+The registered NGC 4748 profile uses four NFM-AO-N OBJECT exposures, a
+dedicated SKY and a 32-CPU HTCondor worker. EDPS organizes and executes the
+recipe chain. Routine alignment releases combination automatically. When
+alignment is flagged (or its `OFFSET_LIST` diagnostic is missing or
+unreadable), the worker retains the four individual `DATACUBE_FINAL` cubes,
+`OFFSET_LIST.fits` if present, native alignment diagnostics and the specific
+failed check on shared storage, publishes the pending review only after those
+retained products exist, and exits so no cluster resources are held while a
+decision is pending.
+
+### Requirements for deferred combination
+
+In the validated `object_combination` (`muse_exp_combine`) run, the recipe
+input inventory consists of:
+
+- four `PIXTABLE_REDUCED` FITS tables (`PIXTABLE_REDUCED_0001.fits`, one per
+  reduced `OBJECT` task from `muse_scipost`, ~9.0 GB / 8.4 GiB each, ~36.2 GB
+  total), emitted in worker scratch;
+- one `OFFSET_LIST` FITS table (`OFFSET_LIST.fits` from `muse_exp_align`,
+  ~147 KB), emitted in worker scratch and copied to `alignment/` when present;
+- one `FILTER_LIST` calibration FITS in the persistent staged dataset; and
+- the reviewed `muse_exp_combine` parameters (`format`, `lambdamin`,
+  `lambdamax`, `save`, `filter`, `resample`, `dx`, `dy`, `dlambda`, `weight`,
+  with optional `OUTPUT_WCS` unused).
+
+Because `muse_exp_combine` combines `PIXTABLE_REDUCED` tables rather than
+resampled `DATACUBE_FINAL` cubes, and because both the `PIXTABLE_REDUCED`
+intermediates and the loopback EDPS job repository (`db.json` and scratch
+`products/`) are removed when HTCondor cleans up worker scratch, a later
+"combine later" action would have to retain all four `PIXTABLE_REDUCED` tables
+(~36 GB additional shared storage, increasing the shared free-space preflight
+beyond the ~11.7 GB needed for four individual cubes), preserve or supply a
+reviewed `OFFSET_LIST` plus the `FILTER_LIST` reference and `muse_exp_combine`
+parameters, and invoke a standalone combination and `cube_qa` job. That action
+remains deferred until a separately authorized combination-only test verifies
+it.

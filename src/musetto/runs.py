@@ -229,6 +229,15 @@ cat .musetto-submit/job-id
     return match[2], match[1] == "submitted"
 
 
+def _validate_handoff_identity(handoff, job, object_ids):
+    ids = handoff.get("object_exposure_ids")
+    if (not isinstance(ids, list) or not all(isinstance(eid, str) for eid in ids)
+            or handoff.get("condor_job_id") != job
+            or handoff.get("target") != "object_combination"
+            or sorted(ids) != sorted(object_ids)):
+        raise ValueError(f"Completed handoff does not match the approved plan for job {job}")
+
+
 def _staged_handoff(plan, execution, job):
     job_dir = PurePosixPath(plan.job_dir)
     path = shlex.quote(str(job_dir / "handoff.json"))
@@ -236,10 +245,18 @@ def _staged_handoff(plan, execution, job):
     if not raw:
         return RunResult("attached", "awaiting_handoff", job, None, None, None)
     handoff = json.loads(raw)
-    if (handoff.get("condor_job_id") != job or handoff.get("status") != "succeeded"
-            or handoff.get("target") != "object_combination"
-            or set(handoff.get("object_exposure_ids", [])) != set(plan.object_ids)
-            or not handoff.get("cube_path")):
+    _validate_handoff_identity(handoff, job, plan.object_ids)
+    if handoff.get("status") == "needs_review":
+        cubes = handoff.get("cube_paths") or []
+        if not cubes:
+            raise ValueError(f"Pending review handoff lacks retained cubes for job {job}")
+        for value in (*cubes, handoff.get("offset_table"), handoff.get("figure")):
+            if value:
+                product = PurePosixPath(value)
+                if ".." in product.parts or product == job_dir or not product.is_relative_to(job_dir):
+                    raise ValueError("Handoff product lies outside the approved job directory")
+        return RunResult("attached", "needs_review", job, None, None, None)
+    if handoff.get("status") != "succeeded" or not handoff.get("cube_path"):
         raise ValueError(f"Completed handoff does not match the approved plan for job {job}")
     for field in ("cube_path", "qa_path", "figure"):
         if value := handoff.get(field):
