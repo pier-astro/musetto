@@ -1,0 +1,4 @@
+# Export presentation as PDF
+
+pdf2svg Diagrams.pdf reduction-workflow.svg 1
+pdf2svg Diagrams.pdf selective-ai-reasoning.svg 2
